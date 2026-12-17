@@ -1,15 +1,14 @@
-import vm from 'node:vm';
-import {readFileSync} from 'node:fs';
-
-// Each execution gets fresh inputs. No Node functions are injected.
-const {code,cases}=JSON.parse(readFileSync(0,'utf8'));
-const out=cases.map((statuses)=>{
-  const input=JSON.stringify(statuses);
-  const value=vm.runInNewContext(
-    '"use strict";\n'+code+'\n;(()=>{const a='+input+
-    ';return canRelease(Object.freeze(a))})()',Object.create(null),
-    {timeout:250,contextCodeGeneration:{strings:false,wasm:false},microtaskMode:'afterEvaluate'});
-  if(typeof value!=='boolean') throw Error('Return a boolean');
-  return value;
-});
-process.stdout.write(JSON.stringify(out));
+import assert from 'node:assert/strict';
+import {original,reference,agent,check,extract,run} from './core.mjs';
+assert.equal(check(original).filter(t=>t.ok).length,4);
+assert.ok(check(reference).every(t=>t.ok));
+assert.equal(extract('Answer:\n'+reference+'\nDone'),reference);
+let events=[];
+assert.equal(await agent(async(m,i)=>{
+  if(i===2)assert.match(m.at(-1).content,/Tests failed/);
+  return i===1?original:reference;
+},e=>events.push(e)),reference);
+assert.equal(events.length,4);
+assert.equal(await agent(async()=> 'No code',()=>{}),null);
+assert.throws(()=>run('function canRelease(){while(true){}}',[[]]));
+console.log('OK: original, reference, retry, invalid output, timeout');
