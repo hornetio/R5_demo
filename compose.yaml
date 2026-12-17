@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!*.mjs
+!*.js
+!*.html
