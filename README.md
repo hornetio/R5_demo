@@ -2,8 +2,6 @@
 
 **Generative AI in Software Development: Copilot and Beyond**
 
-[Скачать презентацию в PDF](https://github.com/hornetio/R5_demo/raw/refs/heads/main/Emelyanov_CopilotAndBeyond_Presentation_261218_v9.pdf) · [Посмотреть на GitHub](./Emelyanov_CopilotAndBeyond_Presentation_261218_v9.pdf)
-
 Как проверить, что агент исправил правило допуска к релизу? Здесь один локальный сервис моделирует CI, второй запускает Qwen2.5-Coder 1.5B через Ollama. Реального деплоя нет. Код и все тесты открыты. Ключи, подписки и GPU не нужны.
 
 ## Запуск
