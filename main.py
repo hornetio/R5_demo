@@ -4,6 +4,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock, Thread
 
+from typing import Literal
+from pydantic import BaseModel, Field
+from agent import RETRY_PROMPT, initial_messages
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from ollama import Client
@@ -87,6 +90,11 @@ app = FastAPI(title="Release Lab", lifespan=lifespan)
 
 
 @app.get("/", response_class=HTMLResponse)
+def playground():
+    return Path(__file__).with_name("playground.html").read_text(encoding="utf-8")
+
+
+@app.get("/live", response_class=HTMLResponse)
 def page():
     return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
 
@@ -128,3 +136,46 @@ def reset():
         if state["ready"]:
             state["status"] = "Модель готова"
     return {"ok": True}
+
+class Experiment(BaseModel):
+    mode: Literal["first", "case", "guided", "fail_only"]
+    previous: str = Field(default="", max_length=1000)
+    inputs: list[Literal["passed", "failed", "running", "skipped"]] = Field(
+        default_factory=list, max_length=3
+    )
+
+
+@app.post("/experiment")
+def experiment(request: Experiment):
+    messages = initial_messages()
+    if request.mode != "first":
+        try:
+            patch = Patch.model_validate_json(request.previous)
+        except ValueError:
+            raise HTTPException(422, "Нужна первая правка модели.")
+        v = request.inputs
+        expected = bool(v) and all(x == "passed" for x in v)
+        got = patch.allows(v)
+        if got == expected:
+            raise HTTPException(422, "Выберите сценарий, на котором первая правка ошибается.")
+        failure = f"can_release({v}) expected {expected}, got {got}"
+        prompt = {
+            "fail_only": "Tests failed. Fix the policy.",
+            "case": "Correct the JSON policy based on this failed test:\n" + failure,
+            "guided": RETRY_PROMPT + failure,
+        }[request.mode]
+        messages += [dict(role="assistant", content=request.previous), dict(role="user", content=prompt)]
+    with lock:
+        if not state["ready"] or state["busy"]:
+            raise HTTPException(409, "Дождитесь готовности модели.")
+        state["busy"] = True
+    try:
+        raw = ask(messages)
+        result = Patch.model_validate_json(raw)
+        return dict(raw=raw, code=result.code(), prompt=messages[-1]["content"], tests=check(result))
+    except ValueError:
+        raise HTTPException(502, "Ответ не соответствует схеме. Повторите запрос.")
+    except Exception:
+        raise HTTPException(503, "Ошибка Ollama. Проверьте подключение и повторите запрос.")
+    finally:
+        state["busy"] = False

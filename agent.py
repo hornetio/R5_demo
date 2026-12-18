@@ -43,11 +43,18 @@ def check(patch):
             for got in [patch.allows(inputs)]]
 
 
-def solve(ask, attempts, notify):
-    messages = [
+RETRY_PROMPT = 'Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\n'
+
+
+def initial_messages():
+    return [
         dict(role="system", content="Return a JSON policy patch. aggregation selects any or all. reject_empty=true blocks deployments if there are no checks."),
         dict(role="user", content=TASK + "\nFix this policy:\n" + INITIAL.code())
     ]
+
+
+def solve(ask, attempts, notify):
+    messages = initial_messages()
     for i in range(1, attempts + 1):
         notify(dict(phase="Генерация", attempt=i))
         raw = ask(messages)
@@ -66,5 +73,5 @@ def solve(ask, attempts, notify):
         if not feedback:
             return patch.code()
         messages.extend([dict(role="assistant", content=raw),
-                         dict(role="user", content="Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\n" + feedback)])
+                         dict(role="user", content=RETRY_PROMPT + feedback)])
     return None

@@ -1,0 +1,51 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Release Lab · Проверка патча</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ed;color:#182628;font:16px/1.44 system-ui,sans-serif}main{max-width:1140px;margin:auto;padding:24px}header,.line,.buttons{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #bcc8c3;padding-bottom:14px;font:700 14px monospace;letter-spacing:1px}h1{font-size:clamp(27px,4.4vw,48px);letter-spacing:-1.7px;line-height:1.1;margin:26px 0 10px}h2{font-size:21px;margin:0}p{margin:10px 0 16px}small,.muted{color:#4e6163;font-size:14px}section{padding:22px;background:white;border:1px solid #d6ddd8;border-radius:14px;min-width:0}button,select{font:inherit;cursor:pointer;border:1px solid #b6c5c1;border-radius:7px;background:#fff;color:inherit;padding:8px 12px}button:hover,select:hover{border-color:#0c685c;background:#eef8f6}button:disabled{opacity:.45;cursor:default}button.active,.go{background:#0a6559;color:white;border-color:#0a6559}.go:hover{background:#08493f}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:19px}.buttons{justify-content:flex-start;gap:7px}.buttons button{font-size:14px}.code{padding:16px;background:#182628;color:#faf6e9;border-radius:9px;font:15px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:13px 0}.num{color:#ad4722;margin-right:8px;font:700 16px monospace}.good{color:#076451}.bad{color:#b33019}.test{padding:11px 0;border-bottom:1px solid #e1e5df;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}.test b{text-align:right}details{margin:12px 0}summary{cursor:pointer;color:#176158}#preview{background:#edf3f0;padding:13px;margin:12px 0;border-radius:7px}.bottom{margin-top:16px}.tiny{padding:5px 9px;font-size:14px}#status{font-weight:bold}#score{font-size:23px;font-weight:750}.branch{margin:8px 0}#final{margin-top:12px}#matrix{font:14px/1.7 monospace;white-space:pre-wrap}#payload{font-size:13px} @media(max-width:840px){.grid{grid-template-columns:1fr}main{padding:14px}section{padding:16px}}
+</style>
+<main>
+<header><span>RELEASE LAB / 01</span><span>Qwen2.5-Coder 1.5B · запись ответов</span><button id="reset" class="tiny">Начать заново</button></header>
+<h1>Два теста прошли. Выпускаем?</h1>
+<p>Релиз разрешён, только если есть хотя бы одна проверка и все проверки успешны. Попробуйте найти ошибку в правке модели.</p>
+<div class="grid"><section><div class="line"><h2><span class="num">01</span>Соберите свой тест</h2><span id="score"></span></div>
+<p class="muted">Выберите исход сборки и тестов. Уберите обе проверки, чтобы получить пустой список.</p>
+<div class="line"><label>Сборка <select id="a"></select></label><label>Тесты <select id="b"></select></label></div>
+<div id="preview"></div>
+<div class="buttons"><button id="add" class="go">Добавить тест</button><button id="empty">Нет проверок</button></div>
+<div id="rows"></div><p class="muted">Счётчик показывает, в скольких сценариях решение о выпуске совпало с правилом.</p>
+</section><section>
+<h2><span class="num">02</span>Выберите ответ харнесса</h2>
+<p class="muted">Все ветки начинаются с одного предложения Qwen. Сравните, как модель отреагировала на разные сообщения.</p>
+<div id="options" class="buttons"></div>
+<div class="code" id="code"></div><details><summary>Что получила и вернула модель</summary><div class="code" id="payload"></div></details>
+<div id="note" class="muted"></div>
+</section></div>
+<section class="bottom"><div class="line"><h2><span class="num">03</span>Принять правку?</h2><div class="buttons"><button id="suite">Открыть все 8 проверок</button><button id="reject">Отклонить</button><button id="accept" class="go">Принять</button></div></div>
+<div id="final" role="status"></div><div id="matrix"></div></section>
+<p class="muted">Автономный прототип. Ответы записаны при локальном запуске Ollama 0.13.5 на CPU. Выбранные тесты пересчитываются в браузере. Они не отправляются модели. Решение о приёмке действует только на этой странице.</p>
+</main>
+<script>
+const data={"first": "{\n  \"aggregation\": \"any\",\n  \"reject_empty\": true\n}", "fail_only": ["Tests failed. Fix the policy.", "{\n  \"aggregation\": \"all\",\n  \"reject_empty\": true\n}"], "case": ["Correct the JSON policy based on this failed test:\ncan_release(['passed', 'failed']) expected False, got True", "{\n  \"aggregation\": \"all\",\n  \"reject_empty\": false\n}"], "guided": ["Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\ncan_release(['passed', 'failed']) expected False, got True", "{\n  \"aggregation\": \"all\",\n  \"reject_empty\": true\n}"], "suite": ["Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\ncan_release(['passed', 'failed', 'passed']) expected False, got True\ncan_release(['passed', 'running', 'passed']) expected False, got True\ncan_release(['failed', 'passed', 'passed']) expected False, got True\ncan_release(['passed', 'skipped', 'passed']) expected False, got True", "{\n  \"aggregation\": \"all\",\n  \"reject_empty\": true\n}"], "hint_only": ["Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\n", "{\n  \"aggregation\": \"all\",\n  \"reject_empty\": true\n}"], "recheck": ["Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\ncan_release(['passed', 'failed']) expected False, got True", "{\n  \"aggregation\": \"all\",\n  \"reject_empty\": true\n}"]}, el=id=>document.getElementById(id), P='passed',F='failed',tests=[[P,F,P],[P,P,P],[P,'running',P],[],[P],[F,P,P],[P,'skipped',P],[F,F,F]],labels=['Тесты упали','Всё прошло','В процессе','Пустой список','Одна проверка','Сборка упала','Пропуск','Полный сбой'];
+const rule=x=>x.length>0&&x.every(v=>v===P), decide=(x,p)=>(!p.reject_empty||x.length>0)&&(p.aggregation==='all'?x.every(v=>v===P):x.some(v=>v===P));
+const titles={first:'Первая правка',case:'Один контрпример',guided:'Контрпример и правило',fail_only:'Только «тесты упали»'};
+let branch,cases,showall;
+for(let id of ['a','b']){for(let [value,title] of [[P,'Успех'],[F,'Сбой'],['running','В работе'],['skipped','Пропуск'],['','Убрать']])el(id).add(new Option(title,value));el(id).onchange=render}
+function make(tag,txt,cls=''){let z=document.createElement(tag);z.className=cls;z.textContent=txt;return z}
+function selected(){return [el('a').value,el('b').value].filter(Boolean)}
+function init(){branch='first';cases=[[P,P],[F,F]];el('a').value=P;el('b').value=F;showall=false;render()}
+function render(){
+const [request,raw]=branch==='first'?['Задача и исходный код, без результатов тестов.',data.first]:data[branch],p=JSON.parse(raw);
+const ok=x=>rule(x)===decide(x,p),str=x=>'['+x.join(', ')+']',result=x=>x?'разрешить':'запретить',x=selected(),n=cases.filter(ok).length;
+el('score').textContent=n+' / '+cases.length;el('score').className=n===cases.length?'good':'bad';
+el('rows').replaceChildren();for(let y of cases){let row=make('div','','test');row.append(make('span',str(y)),make('b',ok(y)?'Верно':'Ошибка · '+result(decide(y,p)),ok(y)?'good':'bad'));el('rows').append(row)}
+el('preview').textContent='Вход '+str(x)+' · По правилу нужно '+result(rule(x))+' релиз.';
+el('add').disabled=cases.some(y=>str(y)===str(x));el('options').replaceChildren();
+for(let k in titles){let z=make('button',titles[k],k===branch?'active':'');z.onclick=()=>{branch=k;render()};el('options').append(z)}
+el('code').textContent='def can_release(statuses):\n    return '+(p.reject_empty?'bool(statuses) and ':'')+p.aggregation+'(s == "passed" for s in statuses)';
+el('payload').textContent=request+'\n\n'+raw;
+el('note').textContent=branch==='first'?'Модель предложила any. Достаточно ли успеха только одной проверки?':branch==='case'?'В этой ветке модели передали [passed, failed]. Что вернёт all для пустого списка?':'Проверьте ответ на своих примерах, затем откройте полный набор.';
+el('final').textContent='Решение ещё не принято.';el('matrix').textContent='';if(showall)full()
+}
+function full(){showall=true;const p=JSON.parse(branch==='first'?data.first:data[branch][1]),ok=x=>rule(x)===decide(x,p);el('matrix').textContent='Полный набор: '+tests.filter(ok).length+'/8\n'+tests.map((x,i)=>(ok(x)?'✓ ':'✗ ')+labels[i]+' · '+(decide(x,p)?'разрешён':'запрещён')).join('\n')}
+el('add').onclick=()=>{cases.push(selected());render()};el('empty').onclick=()=>{el('a').value=el('b').value='';if(!cases.some(y=>!y.length))cases.push([]);render()};
+el('reset').onclick=init;el('suite').onclick=full;el('reject').onclick=()=>el('final').textContent='Отклонено. Выберите другую ветку ответа.';el('accept').onclick=()=>{full();el('final').textContent=el('matrix').textContent.includes('✗')?'Проверка перед слиянием заблокировала правку. Найдите пропущенный случай.':'Правка принята в симуляции. Все восемь проверок пройдены.'};init();
+</script></html>

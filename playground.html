@@ -1,0 +1,110 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Release Lab · Проверка патча</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ed;color:#182628;font:16px/1.44 system-ui,sans-serif}main{max-width:1140px;margin:auto;padding:24px}header,.line,.buttons{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #bcc8c3;padding-bottom:14px;font:700 14px monospace;letter-spacing:1px}h1{font-size:clamp(27px,4.4vw,48px);letter-spacing:-1.7px;line-height:1.1;margin:26px 0 10px}h2{font-size:21px;margin:0}p{margin:10px 0 16px}small,.muted{color:#4e6163;font-size:14px}section{padding:22px;background:white;border:1px solid #d6ddd8;border-radius:14px;min-width:0}button,select{font:inherit;cursor:pointer;border:1px solid #b6c5c1;border-radius:7px;background:#fff;color:inherit;padding:8px 12px}button:hover,select:hover{border-color:#0c685c;background:#eef8f6}button:disabled{opacity:.45;cursor:default}button.active,.go{background:#0a6559;color:white;border-color:#0a6559}.go:hover{background:#08493f}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:19px}.buttons{justify-content:flex-start;gap:7px}.buttons button{font-size:14px}.code{padding:16px;background:#182628;color:#faf6e9;border-radius:9px;font:15px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:13px 0}.num{color:#ad4722;margin-right:8px;font:700 16px monospace}.good{color:#076451}.bad{color:#b33019}.test{padding:11px 0;border-bottom:1px solid #e1e5df;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}.test b{text-align:right}details{margin:12px 0}summary{cursor:pointer;color:#176158}#preview{background:#edf3f0;padding:13px;margin:12px 0;border-radius:7px}.bottom{margin-top:16px}.tiny{padding:5px 9px;font-size:14px}#status{font-weight:bold}#score{font-size:23px;font-weight:750}.branch{margin:8px 0}#final{margin-top:12px}#matrix{font:14px/1.7 monospace;white-space:pre-wrap}#payload{font-size:13px} @media(max-width:840px){.grid{grid-template-columns:1fr}main{padding:14px}section{padding:16px}}
+</style>
+<main>
+<header><span>RELEASE LAB / PLAYGROUND</span><span id="status">Подключение к Ollama…</span><button id="reset" class="tiny">Начать заново</button></header>
+<h1>Два теста прошли. Выпускаем?</h1>
+<p>Релиз разрешён, только если есть хотя бы одна проверка и все проверки успешны. Спросите Qwen, затем попробуйте опровергнуть её решение.</p>
+<div class="buttons"><button class="go" id="first" disabled>Получить правку Qwen</button><button id="retry" hidden>Повторить загрузку</button><a href="/live">Автоматический агент</a></div>
+<div class="grid"><section><div class="line"><h2><span class="num">01</span>Соберите свой тест</h2><span id="score"></span></div>
+<p class="muted">Выберите исход сборки и тестов. Уберите обе проверки, чтобы получить пустой список.</p>
+<div class="line"><label>Сборка <select id="a"></select></label><label>Тесты <select id="b"></select></label></div>
+<div id="preview"></div>
+<div class="buttons"><button id="add" class="go">Добавить тест</button><button id="empty">Нет проверок</button></div>
+<div id="rows"></div><p class="muted">Счётчик показывает, в скольких сценариях решение о выпуске совпало с правилом.</p>
+</section><section>
+<h2><span class="num">02</span>Что сообщить модели?</h2>
+<p class="muted" id="tip">Получите первую правку и добавьте тест, который выявит ошибку.</p>
+<select id="failure" style="max-width:100%" hidden></select>
+<div id="options" class="buttons" style="margin-top:12px"></div>
+<div class="code" id="code"></div><div id="note" class="muted"></div>
+<details><summary>Запрос и ответ Qwen</summary><div class="code" id="payload"></div></details>
+<div id="history" class="buttons"></div>
+</section></div>
+<section class="bottom"><div class="line"><h2><span class="num">03</span>Принять правку?</h2><div class="buttons"><button id="suite">Открыть все 8 проверок</button><button id="reject">Отклонить</button><button id="accept" class="go">Принять</button></div></div>
+<div id="final" role="status"></div><div id="matrix"></div></section>
+<p class="muted">Живая генерация через Ollama. Модель выбирает параметры правила, Python формирует код. Приёмка действует только в симуляции. Новые запросы сравниваются с первой правкой.</p>
+</main>
+<script>
+const el=id=>document.getElementById(id), P='passed',F='failed';
+const rule=x=>x.length>0&&x.every(v=>v===P), decide=(x,p)=>(!p.reject_empty||x.length>0)&&(p.aggregation==='all'?x.every(v=>v===P):x.some(v=>v===P));
+const titles={first:'Первая правка',case:'Контрпример',guided:'Пример и правило',fail_only:'Только факт сбоя'};
+let base=null,cases=[],records=[],current=0,ready=false,busy=false,full=false,active=false;
+const fmt=x=>'['+x.join(', ')+']',select=()=>[el('a').value,el('b').value].filter(Boolean);
+function make(tag,txt,cls=''){let e=document.createElement(tag);e.className=cls;e.textContent=txt;return e}
+for(const id of ['a','b']){
+ for(const [v,label] of [[P,'Успех'],[F,'Сбой'],['running','В работе'],['skipped','Пропуск'],['','Убрать']])el(id).add(new Option(label,v));
+ el(id).onchange=preview
+}
+function preview(){
+ const x=select();el('preview').textContent='Вход '+fmt(x)+' · По правилу нужно '+(rule(x)?'разрешить':'запретить')+' релиз.';
+ el('add').disabled=busy||cases.some(y=>fmt(y)===fmt(x))
+}
+function controls(){
+ el('first').disabled=busy||!ready||active;
+ el('reset').disabled=busy;
+ for(const id of ['empty','a','b','failure','reject','accept','suite'])el(id).disabled=busy||!base;
+ for(const z of document.querySelectorAll('#options button,#history button'))z.disabled=busy||!ready;
+ preview()
+}
+function init(){
+ cases=[[P,P],[F,F]];records=[];current=0;full=false;
+ el('a').value=P;el('b').value=F;el('first').textContent='Получить правку Qwen';render()
+}
+function render(){
+ const r=records[current]||base;if(!r)return;
+ const p=JSON.parse(r.raw),ok=x=>rule(x)===decide(x,p),n=cases.filter(ok).length;
+ el('score').textContent=n+' / '+cases.length;el('score').className=n===cases.length?'good':'bad';
+ el('rows').replaceChildren();
+ for(const x of cases){
+  const row=make('div','','test');row.append(make('span',fmt(x)),make('b',(ok(x)?'Верно':'Ошибка')+' · '+(decide(x,p)?'разрешён':'запрещён'),ok(x)?'good':'bad'));el('rows').append(row)
+ }
+ el('note').textContent=r.label;el('code').textContent=r.code;
+ el('payload').textContent=r.prompt+'\n\n'+r.raw;
+ el('history').replaceChildren();
+ records.forEach((item,i)=>{const z=make('button',(i+1)+' · '+item.short,i===current?'active':'');z.onclick=()=>{current=i;render()};el('history').append(z)});
+ const failures=records.length?cases.filter(x=>rule(x)!==decide(x,JSON.parse(records[0].raw))):[];
+ const sel=el('failure');sel.replaceChildren();sel.hidden=!failures.length;
+ for(const x of failures)sel.add(new Option(fmt(x),JSON.stringify(x)));
+ if(failures.length)sel.selectedIndex=failures.length-1;
+ el('tip').textContent=!records.length?'Сейчас показан исходный код. Запросите правку Qwen.':failures.length?'Выберите ошибку первой правки. Каждая кнопка отправит новый запрос с этой правкой и выбранной обратной связью.':'Попробуйте смешанный набор или пустой список. Если ошибок нет, откройте все восемь проверок.';
+ el('options').replaceChildren();
+ if(failures.length)for(const mode of ['case','guided','fail_only']){const z=make('button',titles[mode]);z.onclick=()=>send(mode);el('options').append(z)}
+ el('first').hidden=records.length>0;
+ el('final').textContent='Решение ещё не принято.';el('matrix').textContent='';if(full)showAll();controls()
+}
+function showAll(){
+ full=true;const t=(records[current]||base).tests;
+ el('matrix').textContent='Полный набор: '+t.filter(e=>e.ok).length+'/8\n'+t.map(e=>(e.ok?'✓ ':'✗ ')+e.label+' · '+(e.got?'разрешён':'запрещён')).join('\n')
+}
+async function send(mode){
+ if(busy)return;
+ const inputs=mode==='first'?[]:JSON.parse(el('failure').value);
+ busy=true;controls();el('status').textContent='Qwen готовит ответ…';el('note').textContent='Выполняется запрос к Ollama…';
+ try{
+  const resp=await fetch('/experiment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,inputs,previous:records[0]?.raw||''})});
+  const data=await resp.json();if(!resp.ok)throw Error(data.detail||'Повторите запрос');
+  records.push({...data,label:titles[mode]+(mode==='first'||mode==='fail_only'?'':' · '+fmt(inputs)),short:titles[mode]});
+  current=records.length-1;render()
+ }catch(err){el('note').textContent=err.message}
+ finally{busy=false;controls();poll()}
+}
+async function poll(){
+ if(busy)return;
+ try{
+  const s=await (await fetch('/state',{cache:'no-store'})).json();if(busy)return;
+  ready=s.ready;active=s.busy;
+  el('status').textContent=s.model+' · '+(active?'Модель занята':ready?'Модель готова':s.status);
+  el('retry').hidden=ready||s.booting;
+  if(!base){base={raw:'{"aggregation":"any","reject_empty":false}',tests:s.initial,code:s.original,prompt:s.task,label:'Исходная версия до запроса к модели'};init()}
+ }catch(e){ready=false;el('status').textContent='Сервис недоступен'}controls()
+}
+el('add').onclick=()=>{cases.push(select());render()};
+el('empty').onclick=()=>{el('a').value=el('b').value='';if(!cases.some(y=>!y.length))cases.push([]);render()};
+el('reset').onclick=init;el('first').onclick=()=>send('first');el('suite').onclick=showAll;
+el('retry').onclick=async()=>{await fetch('/retry',{method:'POST'});poll()};
+el('reject').onclick=()=>el('final').textContent='Отклонено. Можно выбрать другой ответ.';
+el('accept').onclick=()=>{showAll();el('final').textContent=(records[current]||base).tests.every(e=>e.ok)?'Правка принята в симуляции. Все восемь проверок пройдены.':'Проверка перед слиянием заблокировала правку.'};
+poll();setInterval(poll,1500);
+</script></html>

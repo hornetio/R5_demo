@@ -37,6 +37,7 @@ def test_web(monkeypatch):
     monkeypatch.setattr(main, "state", main.base_state())
     with TestClient(main.app) as web:
         assert "Release Lab" in web.get("/").text
+        assert "release.py" in web.get("/live").text
         assert web.post("/run?mode=once").status_code == 409
         for mode in ("replay", "once", "agent"):
             if mode != "replay":
@@ -70,3 +71,32 @@ def test_real_sdk_mock_transport(monkeypatch):
                          transport=httpx.MockTransport(respond), trust_env=False))
     assert solve(main.ask, 2, lambda event:None) == REFERENCE.code()
     assert "can_release([])" in calls[1]["messages"][-1]["content"]
+
+
+def test_playground(monkeypatch):
+    monkeypatch.setenv("DEMO_OFFLINE", "1")
+    monkeypatch.setattr(main, "state", main.base_state())
+    calls = []
+    replies = iter([Patch(aggregation="any", reject_empty=True), PARTIAL, REFERENCE])
+
+    def reply(msg):
+        calls.append(msg)
+        return next(replies).model_dump_json()
+
+    monkeypatch.setattr(main, "ask", reply)
+    with TestClient(main.app) as app:
+        assert "Получить правку Qwen" in app.get("/").text
+        assert app.post("/experiment", json={"mode": "first"}).status_code == 409
+        main.state["ready"] = True
+        first = app.post("/experiment", json={"mode": "first"}).json()
+        assert sum(t["ok"] for t in first["tests"]) == 4
+        body = dict(previous=first["raw"], mode="case", inputs=["passed", "failed"])
+        assert app.post("/experiment", json={**body, "inputs": ["passed"]}).status_code == 422
+        assert app.post("/experiment", json={**body, "inputs": ["invalid"]}).status_code == 422
+        a = app.post("/experiment", json=body).json()
+        b = app.post("/experiment", json={**body, "mode": "guided"}).json()
+        assert "['passed', 'failed']" in a["prompt"]
+        assert sum(t["ok"] for t in a["tests"]) == 7
+        assert all(t["ok"] for t in b["tests"])
+        assert calls[1][2]["content"] == calls[2][2]["content"] == first["raw"]
+        assert not main.state["busy"]
