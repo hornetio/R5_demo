@@ -1,5 +1,5 @@
 *
+!*.py
+!requirements.txt
+!index.html
 !Dockerfile
-!*.mjs
-!*.js
-!*.html

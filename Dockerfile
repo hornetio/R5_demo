@@ -1,7 +1,10 @@
-FROM node:24-bookworm-slim
+FROM python:3.12-slim
 WORKDIR /lab
-COPY *.mjs *.js *.html ./
-USER node
-RUN node selftest.mjs
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY *.py index.html ./
+USER 10001:10001
+RUN python -m pytest -q -p no:cacheprovider
 EXPOSE 8787
-CMD ["node","server.mjs"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8787"]
