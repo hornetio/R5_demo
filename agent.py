@@ -66,5 +66,5 @@ def solve(ask, attempts, notify):
         if not feedback:
             return patch.code()
         messages.extend([dict(role="assistant", content=raw),
-                         dict(role="user", content="Tests failed. Correct the patch:\n" + feedback)])
+                         dict(role="user", content="Your policy failed the tests below. Do not repeat the same policy. The aggregation field controls how many checks must pass: any means at least one, all means every check. The release requires every check to pass and at least one check to exist. Keep the fields that are already correct. Return a corrected JSON policy.\n" + feedback)])
     return None
